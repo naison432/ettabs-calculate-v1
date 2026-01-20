@@ -69,7 +69,7 @@ class Header(QFrame):
         )
         self.etabs_status.setIconSize(QSize(14, 14))
         self.etabs_status.setCursor(Qt.CursorShape.ArrowCursor)
-        # Estado inicial descomectado
+        # Estado inicial desconectado
         self.etabs_status.setStyleSheet(
             f"{self.badge_style_base} QPushButton {{ background-color: #450a0a; color: #fca5a5; border: 1px solid #991b1b; }}"
         )
@@ -138,3 +138,4 @@ class Header(QFrame):
         self.set_etabs_status(connected)
         self.set_file_name(filename)
         self.set_lock_status(locked)
+        print(f"Actualizado: {connected}, {filename}, {locked}")

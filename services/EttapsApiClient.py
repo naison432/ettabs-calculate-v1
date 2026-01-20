@@ -58,11 +58,15 @@ class EtabsService(QObject):
         self._sap_model = None
         self._etabs_object = None
         self._is_connected = False
-        
+
         # Timer interno para auto-refresco
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._poll_status)
         self._timer.start(2000)  # 2 segundos
+
+        # Cache para evitar actualizaciones redundantes
+        # (connected, filename, locked)
+        self._last_state = (None, None, None)
 
     @property
     def is_connected(self):
@@ -83,9 +87,11 @@ class EtabsService(QObject):
 
             # Intentar conectar a instancia activa
             self._etabs_object = helper.GetObject("CSI.ETABS.API.ETABSObject")
-            
+
             if not self._etabs_object:
-                self.error_occurred.emit("No se encontró una instancia activa de ETABS.")
+                self.error_occurred.emit(
+                    "No se encontró una instancia activa de ETABS."
+                )
                 return False
 
             self._sap_model = self._etabs_object.SapModel
@@ -109,8 +115,6 @@ class EtabsService(QObject):
         print(">> Desconectado")
 
     # --- ZONA DE ACCIÓN: Métodos protegidos por el decorador ---
-    
-    
 
     @etabs_safe_execute
     def get_model_filename(self):
@@ -137,21 +141,26 @@ class EtabsService(QObject):
         # Auto-conexión
         if not self._is_connected:
             self.connect_to_etabs()
-        
+
         # Recopilar datos
         filename = ""
         locked = False
-        
+
         if self._is_connected:
             # Usamos los métodos seguros que ya manejan excepciones
             # Nota: get_model_filename devuelve None si falla el decorador, manejamos eso.
             f_res = self.get_model_filename()
             l_res = self.get_model_lock_status()
-            
+
             if f_res is not None:
                 filename = f_res
             if l_res is not None:
                 locked = l_res
 
-        # Emitir estado completo a la UI
-        self.connection_changed.emit(self._is_connected, filename, locked)
+        # Verificar si hubo cambios antes de emitir (Evitar re-renderizados innecesarios)
+        current_state = (self._is_connected, filename, locked)
+
+        if current_state != self._last_state:
+            self._last_state = current_state
+            # Emitir estado completo a la UI
+            self.connection_changed.emit(self._is_connected, filename, locked)
