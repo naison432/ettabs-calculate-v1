@@ -141,3 +141,9 @@ class Header(QFrame):
                 self.badge_style_base
                 + "QPushButton { background-color: #1e293b; color: #94a3b8; }"
             )
+
+    def update_full_status(self, connected: bool, filename: str, locked: bool):
+        """Actualiza todos los indicadores del header en una sola llamada."""
+        self.set_etabs_status(connected)
+        self.set_file_name(filename)
+        self.set_lock_status(locked)

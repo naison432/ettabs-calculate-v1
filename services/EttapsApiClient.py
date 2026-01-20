@@ -1,6 +1,6 @@
 import functools
 import comtypes.client
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, QTimer
 
 
 # ==========================================
@@ -48,7 +48,8 @@ def etabs_safe_execute(func):
 # ==========================================
 class EtabsService(QObject):
     # Señales para comunicarse con la UI (Ventanas)
-    connection_changed = Signal(bool)  # True=Conectado, False=Desconectado
+    # Signal(isConnected, modelName, isLocked)
+    connection_changed = Signal(bool, str, bool)
     connection_lost = Signal()  # Se disparó un error fatal
     error_occurred = Signal(str)  # Mensaje de error para mostrar en un QMessageBox
 
@@ -57,6 +58,11 @@ class EtabsService(QObject):
         self._sap_model = None
         self._etabs_object = None
         self._is_connected = False
+        
+        # Timer interno para auto-refresco
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._poll_status)
+        self._timer.start(2000)  # 2 segundos
 
     @property
     def is_connected(self):
@@ -85,7 +91,9 @@ class EtabsService(QObject):
             self._sap_model = self._etabs_object.SapModel
 
             self._is_connected = True
-            self.connection_changed.emit(True)  # Avisar a la UI
+            self._is_connected = True
+            # La señal se emitirá en el próximo ciclo del timer o forzamos uno ahora
+            self._poll_status()
             print(">> Conectado a ETABS")
             return True
 
@@ -97,7 +105,7 @@ class EtabsService(QObject):
         self._sap_model = None
         self._etabs_object = None
         self._is_connected = False
-        self.connection_changed.emit(False)  # Avisar a la UI
+        self.connection_changed.emit(False, "", False)
         print(">> Desconectado")
 
     # --- ZONA DE ACCIÓN: Métodos protegidos por el decorador ---
@@ -118,3 +126,32 @@ class EtabsService(QObject):
     def count_frames(self):
         """Ejemplo: Contar elementos Frame."""
         return self._sap_model.FrameObj.Count()
+
+    def _poll_status(self):
+        """
+        Ciclo de vida del servicio:
+        1. Intenta reconectar si está desconectado.
+        2. Lee el estado actual (nombre, lock).
+        3. Emite la señal unificada.
+        """
+        # Auto-conexión
+        if not self._is_connected:
+            self.connect_to_etabs()
+        
+        # Recopilar datos
+        filename = ""
+        locked = False
+        
+        if self._is_connected:
+            # Usamos los métodos seguros que ya manejan excepciones
+            # Nota: get_model_filename devuelve None si falla el decorador, manejamos eso.
+            f_res = self.get_model_filename()
+            l_res = self.get_model_lock_status()
+            
+            if f_res is not None:
+                filename = f_res
+            if l_res is not None:
+                locked = l_res
+
+        # Emitir estado completo a la UI
+        self.connection_changed.emit(self._is_connected, filename, locked)
